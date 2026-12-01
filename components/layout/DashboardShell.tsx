@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { statusThai } from '@/lib/utils/order-status';
 import {
+  Alert,
   AppBar,
   Avatar,
   Badge,
@@ -23,6 +24,7 @@ import {
   Typography,
 } from '@mui/material';
 import {
+  AdminPanelSettingsOutlined,
   CampaignOutlined,
   ReceiptOutlined,
   ChevronRight,
@@ -45,80 +47,79 @@ import {
   AssessmentOutlined,
 } from '@mui/icons-material';
 import { getSupabaseClient } from '@/lib/supabase/client';
-import { canAccess, type AppModule } from '@/lib/auth/permissions';
+import { MENU_DEFINITIONS, findMenuForPath, type MenuDefinition } from '@/lib/auth/menu';
+import { PageScaffold } from '@/components/common/PageScaffold';
 import { CurrentUserProvider, type CurrentUser } from '@/components/layout/CurrentUserProvider';
 import MySignatureDialog from '@/components/common/MySignatureDialog';
 import { formatDateTime } from '@/lib/utils/date-format';
 
-type MenuItem = { label: string; href: string; icon: ReactNode; module: AppModule };
+type MenuItem = MenuDefinition & { icon: ReactNode };
 type MenuGroup = { title: string; items: MenuItem[] };
 
 type OrderNotification = { id: string; created_at: string; order_status: string; customer_name: string };
 
-const menuGroups: MenuGroup[] = [
-  {
-    title: 'หลัก',
-    items: [
-      { label: 'แดชบอร์ด', href: '/dashboard', icon: <DashboardOutlined fontSize='small' />, module: 'dashboard' },
-      { label: 'ราคาน้ำมัน อ่านจากภาพ', href: '/dashboard/prices/ocr-upload', icon: <ScannerOutlined fontSize='small' />, module: 'ocr' },
-      { label: 'ข้อมูลน้ำมัน', href: '/dashboard/oil-products', icon: <TagOutlined fontSize='small' />, module: 'settings' },
-      { label: 'ราคาน้ำมัน', href: '/dashboard/prices', icon: <TagOutlined fontSize='small' />, module: 'prices' },
-    /*   { label: 'แจ้งราคา LINE', href: '/dashboard/line/broadcast-price', icon: <CampaignOutlined fontSize='small' /> }, */
-      { label: 'แสดงราคาขาย', href: '/dashboard/selling-prices', icon: <PriceCheckOutlined fontSize='small' />, module: 'prices' },
+/** Sidebar icon per menu key (menu catalogue lives in lib/auth/menu.ts). */
+const MENU_ICONS: Record<string, ReactNode> = {
+  dashboard: <DashboardOutlined fontSize='small' />,
+  'ocr-upload': <ScannerOutlined fontSize='small' />,
+  'oil-products': <TagOutlined fontSize='small' />,
+  prices: <TagOutlined fontSize='small' />,
+  'selling-prices': <PriceCheckOutlined fontSize='small' />,
+  quotations: <DescriptionOutlined fontSize='small' />,
+  orders: <ReceiptLongOutlined fontSize='small' />,
+  invoices: <ReceiptOutlined fontSize='small' />,
+  accounting: <RequestQuoteOutlined fontSize='small' />,
+  customers: <PeopleOutline fontSize='small' />,
+  reports: <AssessmentOutlined fontSize='small' />,
+  'customer-vehicles': <LocalShippingOutlined fontSize='small' />,
+  refineries: <StoreOutlined fontSize='small' />,
+  depots: <StoreOutlined fontSize='small' />,
+  'line-news': <CampaignOutlined fontSize='small' />,
+  'line-chat': <TextsmsOutlined fontSize='small' />,
+  'settings-selling-prices': <SettingsOutlined fontSize='small' />,
+  'settings-company': <SettingsOutlined fontSize='small' />,
+  users: <PeopleOutline fontSize='small' />,
+  'role-menus': <AdminPanelSettingsOutlined fontSize='small' />,
+};
 
-    ],
-  },
-  {
-    title: 'ปฏิบัติการ',
-    items: [
-      { label: 'ใบเสนอราคา', href: '/dashboard/quotations', icon: <DescriptionOutlined fontSize='small' />, module: 'orders' },
-      { label: 'ใบสั่งขาย', href: '/dashboard/orders', icon: <ReceiptLongOutlined fontSize='small' />, module: 'orders' },
-      { label: 'ใบกำกับภาษี', href: '/dashboard/accounting/invoices', icon: <ReceiptOutlined fontSize='small' />, module: 'accounting' },
-      { label: 'บัญชี', href: '/dashboard/accounting', icon: <RequestQuoteOutlined fontSize='small' />, module: 'accounting' },
-
-      { label: 'ลูกค้า', href: '/dashboard/customers', icon: <PeopleOutline fontSize='small' />, module: 'customers' },
-      { label: 'รายงานการขาย', href: '/dashboard/reports', icon: <AssessmentOutlined fontSize='small' />, module: 'reports' },
-      { label: 'รถขนส่ง', href: '/dashboard/customer-vehicles', icon: <LocalShippingOutlined fontSize='small' />, module: 'vehicles' },
-      { label: 'โรงกลั่น', href: '/dashboard/refineries', icon: <StoreOutlined fontSize='small' />, module: 'refineries' },
-      { label: 'คลังน้ำมัน', href: '/dashboard/depots', icon: <StoreOutlined fontSize='small' />, module: 'depots' },
-    ],
-  },
-
-  {
-    title: 'LINE',
-    items: [
-      /*     { label: 'ลูกค้า LINE', href: '/dashboard/line/customers', icon: <TextsmsOutlined fontSize='small' /> }, */
-      { label: 'ส่งข่าวสาร LINE', href: '/dashboard/line/news', icon: <CampaignOutlined fontSize='small' />, module: 'line' },
-      { label: 'แชท LINE', href: '/dashboard/line/chat', icon: <TextsmsOutlined fontSize='small' />, module: 'line' },
-    ],
-  },
-  {
-    title: 'ระบบ',
-    items: [
-      { label: 'กำหนดราคาขาย', href: '/dashboard/settings/selling-prices', icon: <SettingsOutlined fontSize='small' />, module: 'settings' },
-      { label: 'ข้อมูลบริษัท', href: '/dashboard/settings/company', icon: <SettingsOutlined fontSize='small' />, module: 'settings' },
-      /*    { label: 'ตั้งค่ากฎราคา', href: '/dashboard/settings/price-rules', icon: <SettingsOutlined fontSize='small' /> }, */
-      { label: 'โปรไฟล์ผู้ใช้', href: '/dashboard/users', icon: <PeopleOutline fontSize='small' />, module: 'users' },
-    ],
-  },
-];
+/** Menu catalogue grouped in display order. */
+const menuGroups: MenuGroup[] = MENU_DEFINITIONS.reduce<MenuGroup[]>((groups, def) => {
+  const item: MenuItem = { ...def, icon: MENU_ICONS[def.key] ?? <TagOutlined fontSize='small' /> };
+  const group = groups.find((g) => g.title === def.group);
+  if (group) group.items.push(item);
+  else groups.push({ title: def.group, items: [item] });
+  return groups;
+}, []);
 
 const drawerWidth = 240;
 const topbarHeight = 56;
 
-export default function DashboardShell({ children, currentUser }: { children: ReactNode; currentUser: CurrentUser }) {
+export default function DashboardShell({
+  children,
+  currentUser,
+  visibleMenuKeys,
+}: {
+  children: ReactNode;
+  currentUser: CurrentUser;
+  /** Menu keys this role may see, resolved server-side (defaults + SUPER_ADMIN overrides). */
+  visibleMenuKeys: string[];
+}) {
   const pathname = usePathname();
   const companyId = currentUser.companyId;
   const [mobileOpen, setMobileOpen] = useState(false);
   const userLabel = currentUser.fullName || currentUser.email || 'ผู้ใช้';
   const avatarUrl = currentUser.avatarUrl;
-  const role = currentUser.role;
+  const visibleKeySet = useMemo(() => new Set(visibleMenuKeys), [visibleMenuKeys]);
   const visibleGroups = useMemo(
     () => menuGroups
-      .map((group) => ({ ...group, items: group.items.filter((item) => canAccess(role, item.module)) }))
+      .map((group) => ({ ...group, items: group.items.filter((item) => visibleKeySet.has(item.key)) }))
       .filter((group) => group.items.length > 0),
-    [role],
+    [visibleKeySet],
   );
+  /** Page belongs to a menu this role cannot see → block it (direct URL / bookmark). */
+  const pageMenu = findMenuForPath(pathname);
+  const pageBlocked = Boolean(pageMenu && !visibleKeySet.has(pageMenu.key));
+  const fallbackHref = visibleGroups[0]?.items[0]?.href ?? '/dashboard';
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [signatureOpen, setSignatureOpen] = useState(false);
   const [notifAnchorEl, setNotifAnchorEl] = useState<null | HTMLElement>(null);
@@ -138,16 +139,8 @@ export default function DashboardShell({ children, currentUser }: { children: Re
   }, [userLabel]);
 
   /** Longest matching menu item, so nested menus (บัญชี › ใบกำกับภาษี) highlight only one entry. */
-  const currentItem = useMemo(() => {
-    let best: { label: string; href: string } | null = null;
-    for (const g of visibleGroups) {
-      for (const item of g.items) {
-        if ((pathname === item.href || pathname.startsWith(item.href + '/')) && (!best || item.href.length > best.href.length)) best = item;
-      }
-    }
-    return best;
-  }, [pathname, visibleGroups]);
-  const currentPage = currentItem?.label ?? 'แดชบอร์ด';
+  const currentItem = pageMenu && !pageBlocked ? pageMenu : null;
+  const currentPage = currentItem?.label ?? (pageBlocked ? 'ไม่มีสิทธิ์เข้าถึง' : 'แดชบอร์ด');
 
   const onLogout = async () => {
     const supabaseClient = getSupabaseClient();
@@ -269,7 +262,7 @@ export default function DashboardShell({ children, currentUser }: { children: Re
             <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{currentPage}</Typography>
           </Stack>
           <Box sx={{ ml: 'auto', display: 'flex', gap: 1, alignItems: 'center' }}>
-            {canAccess(role, 'ocr') ? (
+            {visibleKeySet.has('ocr-upload') ? (
               <Button
                 size='small'
                 variant='outlined'
@@ -351,7 +344,7 @@ export default function DashboardShell({ children, currentUser }: { children: Re
                 <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{userLabel}</Typography>
               </Box>
               <Divider />
-              {canAccess(role, 'users') ? (
+              {visibleKeySet.has('users') ? (
                 <MenuItem
                   component={Link}
                   href='/dashboard/users'
@@ -418,7 +411,14 @@ export default function DashboardShell({ children, currentUser }: { children: Re
           pl: { md: 'var(--dashboard-drawer-width)' },
         }}
       >
-        <Box sx={{ p: { xs: 1.5, md: 2.5 }, maxWidth: '100%', overflowX: 'hidden' }}><CurrentUserProvider value={currentUser}>{children}      <MySignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} />
+        <Box sx={{ p: { xs: 1.5, md: 2.5 }, maxWidth: '100%', overflowX: 'hidden' }}><CurrentUserProvider value={currentUser}>{pageBlocked ? (
+          <PageScaffold title='ไม่มีสิทธิ์เข้าถึง' description='บัญชีของคุณไม่มีสิทธิ์ใช้งานเมนูนี้'>
+            <Stack spacing={1.5} alignItems='flex-start'>
+              <Alert severity='warning'>หากต้องการใช้งาน กรุณาติดต่อผู้ดูแลระบบเพื่อปรับสิทธิ์เมนูของบทบาทคุณ</Alert>
+              <Button component={Link} href={fallbackHref} variant='outlined'>ไปยังเมนูที่ใช้งานได้</Button>
+            </Stack>
+          </PageScaffold>
+        ) : children}      <MySignatureDialog open={signatureOpen} onClose={() => setSignatureOpen(false)} />
     </CurrentUserProvider></Box>
       </Box>
     </Box>

@@ -32,6 +32,17 @@ export const ROLE_MODULES: Record<UserRole, Array<AppModule | '*'>> = {
   OPERATION: ['dashboard', 'orders', 'depots', 'refineries', 'vehicles'],
 };
 
+/** Thai display names of staff roles. */
+export const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'ผู้ดูแลสูงสุด',
+  ADMIN: 'ผู้ดูแลระบบ',
+  OWNER: 'เจ้าของกิจการ',
+  SALES_MANAGER: 'ผู้จัดการฝ่ายขาย',
+  SALES: 'พนักงานขาย',
+  ACCOUNTING: 'บัญชี',
+  OPERATION: 'ปฏิบัติการ',
+};
+
 export const ALL_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'SALES_MANAGER', 'SALES', 'ACCOUNTING', 'OPERATION'];
 
 /** Roles allowed to approve an order (SUBMITTED/ADMIN_REVIEW → CONFIRMED), including over-credit approvals. */

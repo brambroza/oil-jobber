@@ -14,12 +14,12 @@ import { PageScaffold } from '@/components/common/PageScaffold';
  */
 export function RequireModule({ module, children }: { module: AppModule; children: ReactNode }) {
   const user = useCurrentUser();
-  if (user && canAccess(user.role, module)) return <>{children}</>;
+  if (user && (canAccess(user.role, module) || user.allowedModules?.includes(module))) return <>{children}</>;
 
   return (
     <PageScaffold title='ไม่มีสิทธิ์เข้าถึง' description='บัญชีของคุณไม่มีสิทธิ์ใช้งานเมนูนี้'>
       <Stack spacing={1.5} alignItems='flex-start'>
-        <Alert severity='warning'>หากต้องการใช้งาน กรุณาติดต่อผู้ดูแลระบบเพื่อปรับบทบาทผู้ใช้</Alert>
+        <Alert severity='warning'>หากต้องการใช้งาน กรุณาติดต่อผู้ดูแลระบบเพื่อปรับบทบาทหรือสิทธิ์เมนู</Alert>
         <Button component={Link} href='/dashboard' variant='outlined'>กลับหน้าแดชบอร์ด</Button>
       </Stack>
     </PageScaffold>

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { UserRole } from '@/types/database';
+import type { AppModule } from '@/lib/auth/permissions';
 
 export type CurrentUser = {
   userId: string;
@@ -10,6 +11,8 @@ export type CurrentUser = {
   email: string | null;
   avatarUrl: string | null;
   companyId: string;
+  /** Modules this user may use after SUPER_ADMIN menu overrides (resolved server-side). */
+  allowedModules?: AppModule[];
 };
 
 const CurrentUserContext = createContext<CurrentUser | null>(null);

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server-client';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { canAccess, type AppModule } from '@/lib/auth/permissions';
+import { canAccessWithOverrides } from '@/lib/auth/menu';
+import { loadMenuOverrides } from '@/lib/services/menu-permissions';
 import type { UserRole } from '@/types/database';
 
 export type StaffContext = {
@@ -43,17 +45,22 @@ export async function requireStaff(module?: AppModule): Promise<GuardResult> {
   }
 
   const role = String(profile.role || '') as UserRole;
+  const ctx: StaffContext = {
+    userId: profile.id,
+    role,
+    companyId: profile.company_id,
+    fullName: profile.full_name ?? null,
+    email: profile.email ?? authData.user.email ?? null,
+  };
+
+  // Fast path: hardcoded default. Only hit the DB when the role lacks the module
+  // by default, to see whether SUPER_ADMIN switched on a menu that needs it.
   if (module && !canAccess(role, module)) {
-    return { response: NextResponse.json({ error: 'ไม่มีสิทธิ์ใช้งานโมดูลนี้' }, { status: 403 }) };
+    const overrides = await loadMenuOverrides(profile.company_id, role);
+    if (!canAccessWithOverrides(role, module, overrides)) {
+      return { response: NextResponse.json({ error: 'ไม่มีสิทธิ์ใช้งานโมดูลนี้' }, { status: 403 }) };
+    }
   }
 
-  return {
-    ctx: {
-      userId: profile.id,
-      role,
-      companyId: profile.company_id,
-      fullName: profile.full_name ?? null,
-      email: profile.email ?? authData.user.email ?? null,
-    },
-  };
+  return { ctx };
 }
